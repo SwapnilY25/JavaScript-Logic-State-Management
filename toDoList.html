@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JS Task Manager</title>
+    <style>
+        /* =========================================
+           CSS Styling & UI
+           ========================================= */
+        :root {
+            --primary: #0d6efd;
+            --bg: #f4f7f6;
+            --surface: #ffffff;
+            --text: #333333;
+            --border: #e0e0e0;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            justify-content: center;
+            padding: 2rem 1rem;
+            margin: 0;
+        }
+
+        .todo-container {
+            background: var(--surface);
+            width: 100%;
+            max-width: 500px;
+            padding: 2rem;
+            border-radius: 12px;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.05);
+        }
+
+        h2 { margin-top: 0; color: #1a1a1a; }
+
+        form {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 1.5rem;
+        }
+
+        input[type="text"] {
+            flex-grow: 1;
+            padding: 10px 15px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 1rem;
+        }
+
+        button {
+            padding: 10px 15px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.2s;
+        }
+
+        .btn-add { background: var(--primary); color: white; }
+        .btn-add:hover { opacity: 0.9; }
+
+        /* Filters */
+        .filters {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 1.5rem;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 1rem;
+        }
+
+        .filter-btn {
+            background: transparent;
+            color: #666;
+            border: 1px solid transparent;
+            padding: 5px 12px;
+        }
+
+        .filter-btn.active {
+            color: var(--primary);
+            border-color: var(--primary);
+            background: #e7f1ff;
+        }
+
+        /* Task List */
+        ul {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+
+        li {
+            display: flex;
+            align-items: center;
+            padding: 12px;
+            background: #fafafa;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            margin-bottom: 8px;
+            gap: 10px;
+        }
+
+        li.completed .task-text {
+            text-decoration: line-through;
+            color: #888;
+        }
+
+        .task-text {
+            flex-grow: 1;
+            word-break: break-all;
+        }
+
+        .actions {
+            display: flex;
+            gap: 5px;
+        }
+
+        .btn-edit { background: #ffc107; color: #000; font-size: 0.8rem; padding: 5px 10px; }
+        .btn-delete { background: #dc3545; color: white; font-size: 0.8rem; padding: 5px 10px; }
+    </style>
+</head>
+<body>
+
+    <div class="todo-container">
+        <h2>Task Manager</h2>
+        
+        <form id="todo-form">
+            <input type="text" id="todo-input" placeholder="What needs to be done?" required autocomplete="off">
+            <button type="submit" class="btn-add">Add</button>
+        </form>
+
+        <div class="filters" id="filters">
+            <button class="filter-btn active" data-filter="all">All</button>
+            <button class="filter-btn" data-filter="active">Active</button>
+            <button class="filter-btn" data-filter="completed">Completed</button>
+        </div>
+
+        <ul id="todo-list"></ul>
+    </div>
+
+    <script>
+        /* =========================================
+           JavaScript Logic & State Management
+           ========================================= */
+        
+        // 1. State Initialization (Load from LocalStorage)
+        let tasks = JSON.parse(localStorage.getItem('tasks')) || [];
+        let currentFilter = 'all';
+
+        // DOM Elements
+        const form = document.getElementById('todo-form');
+        const input = document.getElementById('todo-input');
+        const list = document.getElementById('todo-list');
+        const filterContainer = document.getElementById('filters');
+
+        // 2. Persist & Render Function
+        function saveAndRender() {
+            localStorage.setItem('tasks', JSON.stringify(tasks));
+            renderTasks();
+        }
+
+        // READ & FILTER: Render tasks based on state
+        function renderTasks() {
+            list.innerHTML = ''; // Clear list
+            
+            // Apply filtering logic
+            let filteredTasks = tasks;
+            if (currentFilter === 'active') {
+                filteredTasks = tasks.filter(task => !task.completed);
+            } else if (currentFilter === 'completed') {
+                filteredTasks = tasks.filter(task => task.completed);
+            }
+
+            // Create Dynamic DOM elements
+            filteredTasks.forEach(task => {
+                const li = document.createElement('li');
+                li.dataset.id = task.id; // Store ID for delegation
+                if (task.completed) li.classList.add('completed');
+
+                li.innerHTML = `
+                    <input type="checkbox" class="toggle-checkbox" ${task.completed ? 'checked' : ''}>
+                    <span class="task-text">${task.text}</span>
+                    <div class="actions">
+                        <button class="btn-edit">Edit</button>
+                        <button class="btn-delete">Delete</button>
+                    </div>
+                `;
+                list.appendChild(li);
+            });
+        }
+
+        // CREATE: Add new task
+        form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const text = input.value.trim();
+            if (text) {
+                const newTask = {
+                    id: Date.now().toString(), // Unique ID
+                    text: text,
+                    completed: false
+                };
+                tasks.push(newTask);
+                input.value = ''; // Reset input
+                saveAndRender();
+            }
+        });
+
+        // UPDATE & DELETE: Event Delegation on the Parent <ul>
+        list.addEventListener('click', (e) => {
+            // Find the parent <li> of the clicked element
+            const li = e.target.closest('li');
+            if (!li) return;
+            
+            const taskId = li.dataset.id;
+
+            // Handle Checkbox Toggle (Update)
+            if (e.target.classList.contains('toggle-checkbox')) {
+                const task = tasks.find(t => t.id === taskId);
+                task.completed = !task.completed;
+                saveAndRender();
+            } 
+            // Handle Delete
+            else if (e.target.classList.contains('btn-delete')) {
+                tasks = tasks.filter(t => t.id !== taskId);
+                saveAndRender();
+            }
+            // Handle Edit (Update)
+            else if (e.target.classList.contains('btn-edit')) {
+                const task = tasks.find(t => t.id === taskId);
+                const newText = prompt('Update your task:', task.text);
+                
+                if (newText !== null && newText.trim() !== '') {
+                    task.text = newText.trim();
+                    saveAndRender();
+                }
+            }
+        });
+
+        // Advanced Filtering Logic
+        filterContainer.addEventListener('click', (e) => {
+            if (e.target.tagName === 'BUTTON') {
+                // Update active class for UI
+                document.querySelectorAll('.filter-btn').forEach(btn => btn.classList.remove('active'));
+                e.target.classList.add('active');
+                
+                // Update state and re-render
+                currentFilter = e.target.dataset.filter;
+                renderTasks();
+            }
+        });
+
+        // Initial Render on page load
+        renderTasks();
+    </script>
+</body>
+</html>
